@@ -67,13 +67,21 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     }
 
     setState(() => _isTogglingWatchlist = true);
-    final result = await _watchlistService.toggleWatchlist(
-      movieId: widget.movie.id,
-      title: widget.movie.title,
-      posterUrl: widget.movie.fullImageUrl,
-      type: widget.movie.type,
-      year: widget.movie.displayYear,
-    );
+    bool? result;
+    String? errorMessage;
+    try {
+      result = await _watchlistService.toggleWatchlist(
+        movieId: widget.movie.id,
+        title: widget.movie.title,
+        posterUrl: widget.movie.fullImageUrl,
+        type: widget.movie.type,
+        year: widget.movie.displayYear,
+      );
+    } on WatchlistException catch (e) {
+      errorMessage = e.message;
+    } catch (_) {
+      errorMessage = 'Something went wrong. Please try again.';
+    }
 
     if (!mounted) return;
     setState(() {
@@ -81,16 +89,18 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       if (result != null) _isInWatchlist = result;
     });
 
-    if (result != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result ? 'Watchlist එකට එකතු කළා!' : 'Watchlist එකෙන් ඉවත් කළා.',
-          ),
-          duration: const Duration(milliseconds: 1400),
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          errorMessage ??
+              (result == true
+                  ? 'Watchlist එකට එකතු කළා!'
+                  : 'Watchlist එකෙන් ඉවත් කළා.'),
         ),
-      );
-    }
+        backgroundColor: errorMessage != null ? Colors.redAccent : null,
+        duration: Duration(milliseconds: errorMessage != null ? 2600 : 1400),
+      ),
+    );
   }
 
   Future<void> _fetchDetails() async {

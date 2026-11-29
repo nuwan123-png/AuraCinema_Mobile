@@ -31,6 +31,15 @@ class WatchlistItem {
   }
 }
 
+/// Thrown when the server could not add/remove a favourite. [message] is safe to show to the user.
+class WatchlistException implements Exception {
+  final String message;
+  const WatchlistException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class WatchlistService {
   final AuthService _authService = AuthService();
 
@@ -53,7 +62,7 @@ class WatchlistService {
       if (data is Map && data['data'] is List) {
         final rawList = data['data'] as List;
         return rawList
-            .whereType()
+            .whereType<Map>()
             .map((e) => WatchlistItem.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
@@ -82,7 +91,9 @@ class WatchlistService {
     return false;
   }
 
-  Future<bool?> toggleWatchlist({
+  /// Returns true when the movie is now in the list, false when it was removed.
+  /// Throws [WatchlistException] with a readable message on any failure.
+  Future<bool> toggleWatchlist({
     required int movieId,
     required String title,
     String? posterUrl,
@@ -90,7 +101,9 @@ class WatchlistService {
     String? year,
   }) async {
     final token = await _authService.getUserToken();
-    if (token == null || token.isEmpty) return null;
+    if (token == null || token.isEmpty) {
+      throw const WatchlistException('Please sign in first.');
+    }
 
     try {
       final response = await ApiClient.dio.post(
@@ -109,10 +122,51 @@ class WatchlistService {
           },
         ),
       );
-      if (response.data is Map) {
-        return response.data['in_watchlist'] == true;
+      final data = response.data;
+      if (data is Map && data.containsKey('in_watchlist')) {
+        return data['in_watchlist'] == true;
       }
-    } catch (_) {}
-    return null;
+      throw const WatchlistException('Unexpected server reply. Please try again.');
+    } on WatchlistException {
+      rethrow;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401) {
+        throw const WatchlistException('Your session expired. Please sign in again.');
+      }
+      if (code == 404) {
+        throw const WatchlistException('Watchlist is not available on the server yet.');
+      }
+      if (code == 422) {
+        throw const WatchlistException('This movie cannot be added right now.');
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        throw const WatchlistException('No connection. Check your internet and try again.');
+      }
+      throw WatchlistException('Server error${code != null ? ' ($code)' : ''}. Please try again.');
+    }
+  }
+
+  /// Removes a movie from the list (never re-adds it, unlike toggle). Returns true on success.
+  Future<bool> removeFromWatchlist(int movieId) async {
+    final token = await _authService.getUserToken();
+    if (token == null || token.isEmpty) return false;
+
+    try {
+      await ApiClient.dio.delete(
+        '${AuthService.laravelApiBase}/watchlist/$movieId',
+        options: Options(
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

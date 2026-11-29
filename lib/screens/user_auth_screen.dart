@@ -65,14 +65,19 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
   }
 
   Future<void> _removeWatchlistItem(WatchlistItem item) async {
-    final res = await _watchlistService.toggleWatchlist(
-      movieId: item.movieId,
-      title: item.title,
-    );
-    if (res == false && mounted) {
+    final removed = await _watchlistService.removeFromWatchlist(item.movieId);
+    if (!mounted) return;
+    if (removed) {
       setState(() {
         _watchlistItems.removeWhere((e) => e.movieId == item.movieId);
       });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not remove it. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
   }
 
