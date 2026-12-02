@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../services/watch_history_service.dart';
+import '../widgets/aura_vector_assets.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final String title;
@@ -1153,6 +1157,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.dispose();
   }
 
+  /// Web (embed) player layout.
+  /// Portrait: a 16:9 box at the top, kept inside the safe area, so the
+  /// player's own bottom bar (settings, time) is never hidden behind the
+  /// Android navigation bar. Landscape: full screen (system bars are hidden).
+  Widget _buildWebBody() {
+    final web = WebViewWidget(controller: _webController!);
+
+    if (_isLandscape) {
+      return SafeArea(top: false, bottom: false, child: web);
+    }
+
+    return SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: AspectRatio(aspectRatio: 16 / 9, child: web),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -1198,11 +1222,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             if (_useNativePlayer && _nativeController != null)
               _buildNativePlayerBody()
             else if (_webController != null)
-              WebViewWidget(controller: _webController!),
-            if (_isLoading)
-              const Center(
-                child: CircularProgressIndicator(color: _accentOrange),
+              _buildWebBody(),
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 450),
+                child: _isLoading
+                    ? _PlayerLoader(
+                        key: const ValueKey('player-loader'),
+                        posterUrl: widget.posterUrl,
+                        title: widget.title,
+                        accent: _accentOrange,
+                      )
+                    : const SizedBox.shrink(key: ValueKey('player-ready')),
               ),
+            ),
             if (_isLandscape && !_useNativePlayer)
               Positioned(
                 top: 14,
@@ -1240,4 +1273,173 @@ class _SubtitleCue {
     required this.end,
     required this.text,
   });
+}
+/// Loading overlay shown while the player starts: blurred poster, pulsing
+/// Aura logo and a spinning ring. Pure Dart, so it is Shorebird patch-safe.
+class _PlayerLoader extends StatefulWidget {
+  final String? posterUrl;
+  final String title;
+  final Color accent;
+
+  const _PlayerLoader({
+    super.key,
+    required this.posterUrl,
+    required this.title,
+    required this.accent,
+  });
+
+  @override
+  State<_PlayerLoader> createState() => _PlayerLoaderState();
+}
+
+class _PlayerLoaderState extends State<_PlayerLoader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poster = widget.posterUrl;
+    final hasPoster = poster != null && poster.isNotEmpty;
+
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color(0xFF05070D)),
+          if (hasPoster)
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: CachedNetworkImage(
+                imageUrl: poster,
+                fit: BoxFit.cover,
+                color: Colors.black.withValues(alpha: 0.62),
+                colorBlendMode: BlendMode.darken,
+                errorWidget: (_, _, _) => const SizedBox.shrink(),
+                placeholder: (_, _) => const SizedBox.shrink(),
+              ),
+            ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.35),
+                  Colors.black.withValues(alpha: 0.75),
+                ],
+              ),
+            ),
+          ),
+          Center(
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final t = _controller.value;
+                final pulse = 0.94 + 0.06 * math.sin(t * 2 * math.pi);
+                final textOpacity =
+                    0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 2 * math.pi));
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      height: 96,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CustomPaint(
+                            size: const Size(96, 96),
+                            painter: _LoaderRingPainter(
+                              progress: t,
+                              color: widget.accent,
+                            ),
+                          ),
+                          Transform.scale(
+                            scale: pulse,
+                            child: const AuraBlueLogo(size: 46),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Opacity(
+                      opacity: textOpacity,
+                      child: const Text(
+                        'Loading player...',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoaderRingPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _LoaderRingPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(3, 3, size.width - 6, size.height - 6);
+
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = Colors.white.withValues(alpha: 0.14);
+    canvas.drawArc(rect, 0, 2 * math.pi, false, track);
+
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 3.5
+      ..color = color;
+    canvas.drawArc(rect, progress * 2 * math.pi - math.pi / 2, math.pi * 1.1,
+        false, arc);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LoaderRingPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
