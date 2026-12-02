@@ -7,6 +7,7 @@ import '../models/movie_model.dart';
 import '../services/auth_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/aura_theme.dart';
+import '../widgets/adblock_tutorial_sheet.dart';
 import '../widgets/glass_widgets.dart';
 import 'user_auth_screen.dart';
 import 'video_player_screen.dart';
@@ -414,6 +415,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                             ),
                           ),
                         ),
+                        if (!_isLoading &&
+                            _error == null &&
+                            detail?.watchUrl != null) ...[
+                          const SizedBox(height: 10),
+                          const AdblockTutorialStrip(),
+                        ],
                       ],
                     ),
                   ),
