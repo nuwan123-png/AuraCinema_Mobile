@@ -1158,9 +1158,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   /// Web (embed) player layout.
-  /// Portrait: a 16:9 box at the top, kept inside the safe area, so the
-  /// player's own bottom bar (settings, time) is never hidden behind the
-  /// Android navigation bar. Landscape: full screen (system bars are hidden).
+  /// Portrait: a 16:9 box in the middle of the screen, kept inside the safe
+  /// area, so the player's own bottom bar (settings, time) is never hidden
+  /// behind the Android navigation bar. Landscape: full screen (system bars
+  /// are hidden).
   Widget _buildWebBody() {
     final web = WebViewWidget(controller: _webController!);
 
@@ -1171,7 +1172,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return SafeArea(
       top: false,
       child: Align(
-        alignment: Alignment.topCenter,
+        alignment: Alignment.center,
         child: AspectRatio(aspectRatio: 16 / 9, child: web),
       ),
     );
