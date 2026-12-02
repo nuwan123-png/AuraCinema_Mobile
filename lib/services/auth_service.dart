@@ -7,17 +7,31 @@ import '../core/api_client.dart';
 class UserProfile {
   final String name;
   final String email;
+  final String bio;
+  final String avatarUrl;
 
-  const UserProfile({required this.name, required this.email});
+  const UserProfile({
+    required this.name,
+    required this.email,
+    this.bio = '',
+    this.avatarUrl = '',
+  });
 
   factory UserProfile.fromMap(Map<String, dynamic> map) {
     return UserProfile(
       name: (map['name'] ?? '').toString(),
       email: (map['email'] ?? '').toString(),
+      bio: (map['bio'] ?? '').toString(),
+      avatarUrl: (map['avatar_url'] ?? '').toString(),
     );
   }
 
-  Map<String, dynamic> toMap() => {'name': name, 'email': email};
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'email': email,
+        'bio': bio,
+        'avatar_url': avatarUrl,
+      };
 }
 
 class AuthService {
@@ -180,6 +194,116 @@ class AuthService {
     }
     await _storage.delete(key: _userTokenKey);
     await _storage.delete(key: _userProfileKey);
+  }
+
+  // =========================================================
+  // 3. EDIT PROFILE (name, bio, picture, password)
+  // =========================================================
+
+  Future<Options> _userOptions({bool slow = false}) async {
+    final token = await getUserToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in again.');
+    }
+    return Options(
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      sendTimeout: slow ? const Duration(seconds: 60) : null,
+      receiveTimeout: slow ? const Duration(seconds: 60) : null,
+    );
+  }
+
+  /// Saves the `user` object from a profile response and returns it.
+  Future<UserProfile> _saveUserFromResponse(dynamic data) async {
+    if (data is! Map || data['user'] is! Map) {
+      throw Exception('Unexpected answer from the server.');
+    }
+    final user = UserProfile.fromMap(
+      Map<String, dynamic>.from(data['user'] as Map),
+    );
+    await _storage.write(key: _userProfileKey, value: jsonEncode(user.toMap()));
+    return user;
+  }
+
+  /// Fresh copy of the profile from the server (null when offline / signed out).
+  Future<UserProfile?> refreshProfile() async {
+    try {
+      final response = await ApiClient.dio.get(
+        '$laravelApiBase/user/profile',
+        options: await _userOptions(),
+      );
+      return await _saveUserFromResponse(response.data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<UserProfile> updateProfile({
+    required String name,
+    required String bio,
+  }) async {
+    try {
+      final response = await ApiClient.dio.put(
+        '$laravelApiBase/user/profile',
+        data: {'name': name, 'bio': bio},
+        options: await _userOptions(),
+      );
+      return await _saveUserFromResponse(response.data);
+    } catch (e) {
+      throw Exception(_extractErrorMessage(e, 'Profile එක save කරන්න බැරි වුණා.'));
+    }
+  }
+
+  Future<UserProfile> uploadAvatar(String filePath) async {
+    try {
+      final response = await ApiClient.dio.post(
+        '$laravelApiBase/user/avatar',
+        data: FormData.fromMap({
+          'avatar': await MultipartFile.fromFile(
+            filePath,
+            filename: 'avatar.jpg',
+          ),
+        }),
+        options: await _userOptions(slow: true),
+      );
+      return await _saveUserFromResponse(response.data);
+    } catch (e) {
+      throw Exception(_extractErrorMessage(e, 'Photo එක upload කරන්න බැරි වුණා.'));
+    }
+  }
+
+  Future<UserProfile> removeAvatar() async {
+    try {
+      final response = await ApiClient.dio.delete(
+        '$laravelApiBase/user/avatar',
+        options: await _userOptions(),
+      );
+      return await _saveUserFromResponse(response.data);
+    } catch (e) {
+      throw Exception(_extractErrorMessage(e, 'Photo එක remove කරන්න බැරි වුණා.'));
+    }
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmation,
+  }) async {
+    try {
+      await ApiClient.dio.put(
+        '$laravelApiBase/user/password',
+        data: {
+          'current_password': currentPassword,
+          'password': newPassword,
+          'password_confirmation': confirmation,
+        },
+        options: await _userOptions(),
+      );
+    } catch (e) {
+      throw Exception(_extractErrorMessage(e, 'Password එක change කරන්න බැරි වුණා.'));
+    }
   }
 
   String _extractErrorMessage(Object error, String fallback) {

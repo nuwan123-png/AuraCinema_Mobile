@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/watch_history_service.dart';
 import '../services/watchlist_service.dart';
+import 'edit_profile_screen.dart';
 
 class UserAuthScreen extends StatefulWidget {
   const UserAuthScreen({super.key});
@@ -47,6 +48,10 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
         _loggedInUser = user;
         _isDataLoading = true;
       });
+      // Pick up the latest name / picture from the server without blocking the lists.
+      _authService.refreshProfile().then((fresh) {
+        if (fresh != null && mounted) setState(() => _loggedInUser = fresh);
+      });
       await _loadProfileLists();
     }
   }
@@ -62,6 +67,18 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
       _historyItems = results[1] as List<WatchHistoryItem>;
       _isDataLoading = false;
     });
+  }
+
+  Future<void> _openEditProfile() async {
+    final user = _loggedInUser;
+    if (user == null) return;
+    final updated = await Navigator.push<UserProfile>(
+      context,
+      MaterialPageRoute(builder: (_) => EditProfileScreen(user: user)),
+    );
+    if (updated != null && mounted) {
+      setState(() => _loggedInUser = updated);
+    }
   }
 
   Future<void> _removeWatchlistItem(WatchlistItem item) async {
@@ -294,6 +311,65 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
     );
   }
 
+  Widget _buildHeaderAvatar(String name) {
+    final url = _loggedInUser?.avatarUrl ?? '';
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'A';
+
+    final letter = Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
+    );
+
+    return GestureDetector(
+      onTap: _openEditProfile,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          SizedBox(
+            width: 88,
+            height: 88,
+            child: ClipOval(
+              child: ColoredBox(
+                color: _blue,
+                child: url.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => letter,
+                      )
+                    : letter,
+              ),
+            ),
+          ),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _cyan,
+                border: Border.all(color: _bg, width: 3),
+              ),
+              child: const Icon(
+                Icons.edit_rounded,
+                size: 14,
+                color: Color(0xFF0A0E17),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildProfileHeader() {
     final name = _loggedInUser?.name ?? 'AuraCinema User';
     final email = _loggedInUser?.email ?? '';
@@ -332,18 +408,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
                 shape: BoxShape.circle,
                 color: _bg,
               ),
-              child: CircleAvatar(
-                radius: 44,
-                backgroundColor: _blue,
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : 'A',
-                  style: const TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+              child: _buildHeaderAvatar(name),
             ),
           ),
           const SizedBox(height: 14),
@@ -370,6 +435,23 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white54, fontSize: 13),
           ),
+          if ((_loggedInUser?.bio ?? '').isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                _loggedInUser!.bio,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -506,7 +588,49 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
   Widget _buildActionButtons() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-      child: Row(
+      child: Column(
+        children: [
+          _buildEditLogoutRow(),
+          const SizedBox(height: 10),
+          Material(
+            color: Colors.white.withValues(alpha: 0.05),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Colors.white12),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.pop(context, true),
+              child: const SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 13),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.home_rounded, size: 19, color: Colors.white70),
+                      SizedBox(width: 8),
+                      Text(
+                        'Browse movies',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEditLogoutRow() {
+    return Row(
         children: [
           Expanded(
             flex: 3,
@@ -526,16 +650,16 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
                 color: Colors.transparent,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.pop(context, true),
+                  onTap: _openEditProfile,
                   child: const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.home_rounded, size: 19, color: Colors.white),
+                        Icon(Icons.edit_rounded, size: 18, color: Colors.white),
                         SizedBox(width: 8),
                         Text(
-                          'Browse movies',
+                          'Edit profile',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 14,
@@ -589,8 +713,7 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
             ),
           ),
         ],
-      ),
-    );
+      );
   }
 
   Widget _buildSectionHeader(bool isWatchlist, int count) {
