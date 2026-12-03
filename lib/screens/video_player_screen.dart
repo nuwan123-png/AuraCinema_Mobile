@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -417,20 +416,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _initStreamtape(String embedUrl) {
     _initWebView(embedUrl);
 
-    _extractTimer = Timer.periodic(const Duration(milliseconds: 600), (_) async {
-      if (!mounted || _useNativePlayer) {
-        _extractTimer?.cancel();
-        return;
-      }
+    // Fast checks first (video usually shows up right after Play), then slower ones for about a minute,
+    // so tapping Play late still switches to the smooth native player.
+    void schedule(Duration every) {
+      _extractTimer?.cancel();
+      _extractTimer = Timer.periodic(every, (_) async {
+        if (!mounted || _useNativePlayer) {
+          _extractTimer?.cancel();
+          return;
+        }
 
-      _extractAttempts++;
-      if (_extractAttempts > 12) {
-        _extractTimer?.cancel();
-        return;
-      }
+        _extractAttempts++;
+        if (_extractAttempts == 12) {
+          schedule(const Duration(seconds: 2));
+        }
+        if (_extractAttempts > 38) {
+          _extractTimer?.cancel();
+          return;
+        }
 
-      await _tryExtractStreamtapeMp4();
-    });
+        await _tryExtractStreamtapeMp4();
+      });
+    }
+
+    schedule(const Duration(milliseconds: 600));
   }
 
   Future<void> _tryExtractStreamtapeMp4() async {
@@ -641,7 +650,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           cleanSafe();
           if (!window.__auraSafeCleaner) {
             window.__auraSafeCleaner = true;
-            setInterval(cleanSafe, 1000);
+            var pending = null;
+            var schedule = function() {
+              if (pending) return;
+              pending = setTimeout(function() { pending = null; cleanSafe(); }, 700);
+            };
+            // Only newly added elements matter; the player's clock/progress updates do not trigger a scan.
+            new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+            setInterval(cleanSafe, 4000);
           }
         } catch (e) {}
       })();
@@ -1317,22 +1333,21 @@ class _PlayerLoaderState extends State<_PlayerLoader>
     final poster = widget.posterUrl;
     final hasPoster = poster != null && poster.isNotEmpty;
 
-    return SizedBox.expand(
+    return RepaintBoundary(
+      child: SizedBox.expand(
       child: Stack(
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: Color(0xFF05070D)),
           if (hasPoster)
-            ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-              child: CachedNetworkImage(
-                imageUrl: poster,
-                fit: BoxFit.cover,
-                color: Colors.black.withValues(alpha: 0.62),
-                colorBlendMode: BlendMode.darken,
-                errorWidget: (_, _, _) => const SizedBox.shrink(),
-                placeholder: (_, _) => const SizedBox.shrink(),
-              ),
+            CachedNetworkImage(
+              imageUrl: poster,
+              fit: BoxFit.cover,
+              color: Colors.black.withValues(alpha: 0.72),
+              colorBlendMode: BlendMode.darken,
+              memCacheWidth: 240, // small decode: it is only a backdrop
+              errorWidget: (_, _, _) => const SizedBox.shrink(),
+              placeholder: (_, _) => const SizedBox.shrink(),
             ),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -1410,6 +1425,7 @@ class _PlayerLoaderState extends State<_PlayerLoader>
             ),
           ),
         ],
+      ),
       ),
     );
   }
