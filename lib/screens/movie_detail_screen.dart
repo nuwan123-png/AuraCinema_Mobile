@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/adblock_tutorial_sheet.dart';
+import '../widgets/auto_scroll_gallery.dart';
 import '../widgets/glass_widgets.dart';
 import 'user_auth_screen.dart';
 import 'video_player_screen.dart';
@@ -612,35 +613,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       const SizedBox(height: 24),
                       _sectionHeader('Gallery', glass),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        height: 115,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: detail.fullGalleryUrls.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(width: 10),
-                          itemBuilder: (context, index) {
-                            return Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: glass.glassBorder),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(11),
-                                child: Image.network(
-                                  detail.fullGalleryUrls[index],
-                                  width: 185,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    width: 185,
-                                    color: glass.cardSurface,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                      AutoScrollGallery(
+                        urls: detail.fullGalleryUrls,
+                        borderColor: glass.glassBorder,
+                        placeholderColor: glass.cardSurface,
                       ),
                     ],
                     if (detail.description != null &&

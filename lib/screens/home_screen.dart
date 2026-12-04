@@ -346,11 +346,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final glass = Theme.of(context).extension<AuraGlassColors>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    // Closes by itself after 5 seconds (unless the person already closed it or opened something else on top).
+    var popupOpen = true;
+    BuildContext? popupContext;
+    final autoClose = Timer(const Duration(seconds: 5), () {
+      final ctx = popupContext;
+      if (!popupOpen || ctx == null || !ctx.mounted) return;
+      if (ModalRoute.of(ctx)?.isCurrent == true) Navigator.of(ctx).pop();
+    });
+
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withOpacity(isDark ? 0.78 : 0.45),
       builder: (ctx) {
+        popupContext = ctx;
         return Dialog(
           backgroundColor: Colors.transparent,
           insetPadding:
@@ -593,7 +603,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      popupOpen = false;
+      autoClose.cancel();
+    });
   }
 
   void _startHeroAutoSlide() {

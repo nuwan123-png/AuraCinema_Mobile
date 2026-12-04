@@ -63,7 +63,7 @@ class MovieDetail {
       language: json['language']?.toString(),
       watchWithSub: json['watch_with_sub'] == true,
       streamUrl: _cleanUrl(json['stream_url']),
-      embedUrl: _cleanUrl(json['embed_url']),
+      embedUrl: _playerUrl(_cleanUrl(json['embed_url'])),
       trailerUrl: _cleanUrl(json['trailer_url']),
       trailerEmbedUrl: _cleanUrl(json['trailer_embed_url']),
       subtitleUrl: _cleanUrl(json['subtitle_url']),
@@ -84,6 +84,9 @@ class MovieDetail {
     final s = val.toString().trim();
     return s.isEmpty ? null : s;
   }
+
+  static String? _playerUrl(String? url) =>
+      url == null ? null : normalizePlayerUrl(url);
 
   String get fullImageUrl =>
       image.startsWith('http') ? image : '$r2BaseUrl/$image';
@@ -117,6 +120,19 @@ class MovieDetail {
 
 
 
+/// Streamtape "/v/<id>" is the Streamtape website page (login screen), not the player.
+/// The player is "/e/<id>". The website does the same conversion, so series episodes
+/// pasted as "/v/" links play on the site but showed the Streamtape page in the app.
+String normalizePlayerUrl(String url) {
+  final trimmed = url.trim();
+  final match = RegExp(
+    r'^https?://(?:www\.)?streamtape\.(?:com|to|net)/(?:v|e)/([a-zA-Z0-9_-]+)',
+    caseSensitive: false,
+  ).firstMatch(trimmed);
+
+  return match == null ? trimmed : 'https://streamtape.com/e/${match.group(1)}';
+}
+
 class EpisodeItem {
   final int id;
   final int number;
@@ -138,7 +154,7 @@ class EpisodeItem {
     return EpisodeItem(
       id: json['id'] ?? 0,
       number: json['number'] ?? 1,
-      url: json['url']?.toString() ?? '',
+      url: normalizePlayerUrl(json['url']?.toString() ?? ''),
       subtitleUrl: json['subtitle_url']?.toString(),
       downloadUrl: json['download_url']?.toString(),
       telegramUrl: json['telegram_url']?.toString(),
