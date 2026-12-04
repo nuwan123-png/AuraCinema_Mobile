@@ -41,6 +41,9 @@ void main() {
     test('counts episodes from any supported field', () {
       expect(Movie.fromJson({'id': 1, 'episodes_count': 5}).episodesCount, 5);
       expect(Movie.fromJson({'id': 1, 'episodesCount': '4'}).episodesCount, 4);
+      expect(Movie.fromJson({'id': 1}).isCompleted, false);
+      expect(Movie.fromJson({'id': 1, 'is_completed': true}).isCompleted, true);
+      expect(Movie.fromJson({'id': 1, 'is_completed': 1}).isCompleted, true);
       expect(
         Movie.fromJson({'id': 1, 'episodes': [{}, {}, {}]}).episodesCount,
         3,

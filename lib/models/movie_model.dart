@@ -7,6 +7,7 @@ class Movie {
   final bool watchWithSub;
   final bool isIncomplete;
   final int episodesCount;
+  final bool isCompleted;
   final String? trailerEmbedUrl;
   final String? trailerUrl;
   final String? language;
@@ -25,6 +26,7 @@ class Movie {
     required this.watchWithSub,
     this.isIncomplete = false,
     this.episodesCount = 0,
+    this.isCompleted = false,
     this.trailerEmbedUrl,
     this.trailerUrl,
     this.language,
@@ -97,6 +99,7 @@ class Movie {
       watchWithSub: parseBool(json['watch_with_sub']),
       isIncomplete: computedIncomplete,
       episodesCount: epCount,
+      isCompleted: parseBool(json['is_completed'] ?? json['isCompleted']),
       trailerEmbedUrl: (json['trailer_embed_url'] ?? json['trailerEmbedUrl'])
           ?.toString(),
       trailerUrl: (json['trailer_url'] ?? json['trailerUrl'])?.toString(),

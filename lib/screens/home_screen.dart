@@ -2469,11 +2469,15 @@ class _MovieCardState extends State<_MovieCard> {
                             vertical: 2.5,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF10B981),
+                            color: widget.movie.isCompleted && widget.movie.type != 'movie'
+                                ? const Color(0xFF0EA5E9)
+                                : const Color(0xFF10B981),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
-                            'NEW',
+                          child: Text(
+                            widget.movie.isCompleted && widget.movie.type != 'movie'
+                                ? 'COMPLETED'
+                                : 'NEW',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 8.5,
@@ -2483,6 +2487,31 @@ class _MovieCardState extends State<_MovieCard> {
                           ),
                         ),
                       ),
+                      if (widget.movie.type != 'movie' &&
+                          widget.movie.episodesCount > 0)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.72),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${widget.movie.episodesCount} EPS',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
+                        ),
                       Positioned(
                         bottom: 6,
                         left: 6,
