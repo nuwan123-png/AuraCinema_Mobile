@@ -14,6 +14,10 @@ class MovieDetail {
   final String? trailerEmbedUrl;
   final String? subtitleUrl;
   final Map<String, String?> downloads;
+  /// Download buttons the server offers. The real links are never sent: the app asks the
+  /// download gate (sign-in + Free/Premium limits) for the link when a button is tapped.
+  final List<DownloadOption> downloadOptions;
+  final bool downloadGate;
   final List<String> gallery;
   final List<EpisodeItem> episodes;
 
@@ -36,6 +40,8 @@ class MovieDetail {
     this.trailerEmbedUrl,
     this.subtitleUrl,
     required this.downloads,
+    this.downloadOptions = const [],
+    this.downloadGate = false,
     required this.gallery,
     required this.episodes,
   });
@@ -48,6 +54,13 @@ class MovieDetail {
       '1080p': rawDownloads['1080p']?.toString(),
       'Telegram': rawDownloads['telegram']?.toString(),
     };
+
+    final rawOptions = (json['download_options'] as List<dynamic>?) ?? [];
+    final options = rawOptions
+        .whereType<Map>()
+        .map((e) => DownloadOption.fromJson(Map<String, dynamic>.from(e)))
+        .where((o) => o.key.isNotEmpty)
+        .toList();
 
     final rawGallery = (json['gallery'] as List<dynamic>?) ?? [];
     final rawEpisodes = (json['episodes'] as List<dynamic>?) ?? [];
@@ -68,6 +81,8 @@ class MovieDetail {
       trailerEmbedUrl: _cleanUrl(json['trailer_embed_url']),
       subtitleUrl: _cleanUrl(json['subtitle_url']),
       downloads: downloadsMap,
+      downloadOptions: options,
+      downloadGate: json['download_gate'] == true,
       gallery: rawGallery
           .map((e) => e?.toString() ?? '')
           .where((e) => e.isNotEmpty)
@@ -133,6 +148,25 @@ String normalizePlayerUrl(String url) {
   return match == null ? trimmed : 'https://streamtape.com/e/${match.group(1)}';
 }
 
+/// One download button (for example "720p HD"). [key] is what the download gate understands.
+class DownloadOption {
+  final String key;
+  final String label;
+  final String badge;
+
+  const DownloadOption({required this.key, required this.label, this.badge = ''});
+
+  bool get isTelegram => key == 'telegram';
+
+  factory DownloadOption.fromJson(Map<String, dynamic> json) {
+    return DownloadOption(
+      key: json['key']?.toString() ?? '',
+      label: json['label']?.toString() ?? '',
+      badge: json['badge']?.toString() ?? '',
+    );
+  }
+}
+
 class EpisodeItem {
   final int id;
   final int number;
@@ -140,6 +174,9 @@ class EpisodeItem {
   final String? subtitleUrl;
   final String? downloadUrl;
   final String? telegramUrl;
+  /// Download-gate keys (set by the new server; the raw links above are then empty).
+  final String? downloadKey;
+  final String? telegramKey;
 
   EpisodeItem({
     required this.id,
@@ -148,6 +185,8 @@ class EpisodeItem {
     this.subtitleUrl,
     this.downloadUrl,
     this.telegramUrl,
+    this.downloadKey,
+    this.telegramKey,
   });
 
   factory EpisodeItem.fromJson(Map<String, dynamic> json) {
@@ -158,6 +197,13 @@ class EpisodeItem {
       subtitleUrl: json['subtitle_url']?.toString(),
       downloadUrl: json['download_url']?.toString(),
       telegramUrl: json['telegram_url']?.toString(),
+      downloadKey: _nonEmpty(json['download_key']),
+      telegramKey: _nonEmpty(json['telegram_key']),
     );
+  }
+
+  static String? _nonEmpty(dynamic v) {
+    final text = v?.toString().trim() ?? '';
+    return text.isEmpty ? null : text;
   }
 }

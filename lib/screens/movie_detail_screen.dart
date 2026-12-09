@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/movie_detail_model.dart';
 import '../models/movie_model.dart';
 import '../services/auth_service.dart';
+import '../services/download_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/adblock_tutorial_sheet.dart';
@@ -33,6 +34,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
   final AuthService _authService = AuthService();
   final WatchlistService _watchlistService = WatchlistService();
+  final DownloadService _downloadService = DownloadService();
+
+  // Plan / downloads: Free accounts get a few downloads, Premium is unlimited.
+  bool _signedIn = false;
+  DownloadQuota? _quota;
+  String? _upgradeUrl;
+  String? _downloadingKey;
 
   MovieDetail? _detail;
   bool _isLoading = true;
@@ -45,6 +53,166 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     super.initState();
     _fetchDetails();
     _checkWatchlistStatus();
+    _loadPlan();
+  }
+
+  Future<void> _loadPlan() async {
+    final signedIn = await _authService.isUserLoggedIn();
+    PlanInfo? plan;
+    if (signedIn) plan = await _downloadService.fetchPlan();
+    if (!mounted) return;
+    setState(() {
+      _signedIn = signedIn;
+      if (plan != null) {
+        _quota = plan.quota;
+        _upgradeUrl = plan.upgradeUrl;
+      }
+    });
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _promptSignIn() async {
+    final goSignIn = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign in to download'),
+        content: const Text(
+          'Downloads need a free account. Free accounts can download a few movies every month; Premium is unlimited.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sign in'),
+          ),
+        ],
+      ),
+    );
+    if (goSignIn == true && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const UserAuthScreen()),
+      );
+      if (mounted) await _loadPlan();
+    }
+  }
+
+  Future<void> _showLimitDialog(DownloadException e) async {
+    final upgrade = e.upgradeUrl ?? _upgradeUrl;
+    final goPremium = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Free download limit reached'),
+        content: Text(e.message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          if (upgrade != null)
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Go Premium'),
+            ),
+        ],
+      ),
+    );
+    if (goPremium == true && upgrade != null) await _openExternalLink(upgrade);
+  }
+
+  /// Every official download goes through the server's download gate.
+  Future<void> _startDownload(String key) async {
+    if (_downloadingKey != null) return;
+
+    if (!await _authService.isUserLoggedIn()) {
+      await _promptSignIn();
+      return;
+    }
+
+    setState(() => _downloadingKey = key);
+    try {
+      final grant = await _downloadService.request(movieId: widget.movie.id, key: key);
+      if (!mounted) return;
+      if (grant.quota != null) setState(() => _quota = grant.quota);
+      await _openExternalLink(grant.url);
+      final quota = grant.quota;
+      if (quota != null && !quota.unlimited) _snack(quota.summaryText);
+    } on DownloadException catch (e) {
+      if (!mounted) return;
+      if (e.quota != null) setState(() => _quota = e.quota);
+      if (e.needsLogin) {
+        await _promptSignIn();
+      } else if (e.isLimitReached) {
+        await _showLimitDialog(e);
+      } else {
+        _snack(e.message);
+      }
+    } catch (_) {
+      _snack('Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _downloadingKey = null);
+    }
+  }
+
+  Widget _planBanner(AuraGlassColors glass) {
+    final quota = _quota;
+    final String text;
+    if (!_signedIn) {
+      text = 'Sign in (free) to download. Free: a few downloads a month, Premium: unlimited.';
+    } else if (quota != null) {
+      text = quota.summaryText;
+    } else {
+      return const SizedBox.shrink();
+    }
+    final premium = quota?.unlimited == true;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: premium
+            ? const Color(0xFF10B981).withValues(alpha: 0.12)
+            : glass.cardSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: premium ? const Color(0xFF10B981).withValues(alpha: 0.4) : glass.glassBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            premium ? Icons.workspace_premium_rounded : Icons.download_rounded,
+            size: 18,
+            color: premium ? const Color(0xFFFBBF24) : glass.textPrimary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 12.5, color: glass.textPrimary),
+            ),
+          ),
+          if (!premium && _signedIn && _upgradeUrl != null)
+            TextButton(
+              onPressed: () => _openExternalLink(_upgradeUrl!),
+              child: const Text('Go Premium'),
+            ),
+          if (!_signedIn)
+            TextButton(
+              onPressed: _promptSignIn,
+              child: const Text('Sign in'),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _checkWatchlistStatus() async {
@@ -177,10 +345,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final glass = Theme.of(context).extension<AuraGlassColors>()!;
     final bgBase = glass.backgroundGradient.first;
     final detail = _detail;
-    final availableDownloads = detail?.downloads.entries
-            .where((e) => e.value != null && e.value!.isNotEmpty)
-            .toList() ??
-        [];
+    // New server: buttons come from download_options and the link is requested from the download gate.
+    // Old server (or old cache): the links were in `downloads` and are opened directly.
+    final gateOptions = detail?.downloadOptions ?? const <DownloadOption>[];
+    final availableDownloads = gateOptions.isNotEmpty
+        ? <MapEntry<String, String?>>[]
+        : (detail?.downloads.entries
+                .where((e) => e.value != null && e.value!.isNotEmpty)
+                .toList() ??
+            []);
+    final hasDownloads = gateOptions.isNotEmpty || availableDownloads.isNotEmpty;
 
     return AuraGradientScaffold(
       body: CustomScrollView(
@@ -456,15 +630,60 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       ),
                     )
                   else if (detail != null) ...[
-                    if (availableDownloads.isNotEmpty ||
-                        detail.fullSubtitleUrl != null) ...[
+                    if (hasDownloads || detail.fullSubtitleUrl != null) ...[
                       const SizedBox(height: 6),
                       _sectionHeader('Download Links', glass),
                       const SizedBox(height: 10),
+                      if (gateOptions.isNotEmpty) _planBanner(glass),
                       Wrap(
                         spacing: 10,
                         runSpacing: 10,
                         children: [
+                          ...gateOptions.map((option) {
+                            final isTg = option.isTelegram;
+                            final busy = _downloadingKey == option.key;
+                            return ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: isTg
+                                    ? const Color(0xFF0088CC)
+                                    : glass.cardSurface,
+                                foregroundColor:
+                                    isTg ? Colors.white : glass.textPrimary,
+                                elevation: 0,
+                                side: BorderSide(
+                                  color: isTg
+                                      ? Colors.transparent
+                                      : badgeGreen.withValues(alpha: 0.5),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: _downloadingKey == null
+                                  ? () => _startDownload(option.key)
+                                  : null,
+                              icon: busy
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : Icon(
+                                      isTg
+                                          ? Icons.telegram_rounded
+                                          : Icons.download_rounded,
+                                      color: isTg ? Colors.white : badgeGreen,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                isTg ? 'Telegram' : 'Download ${option.label}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 13),
+                              ),
+                            );
+                          }),
                           ...availableDownloads.map((entry) {
                             final isTg = entry.key == 'Telegram';
                             return ElevatedButton.icon(
@@ -596,7 +815,22 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                       onPressed: () => _openExternalLink(
                                           ep.subtitleUrl!.trim()),
                                     ),
-                                  if (ep.downloadUrl != null &&
+                                  if (ep.downloadKey != null)
+                                    IconButton(
+                                      tooltip: 'Download episode',
+                                      icon: _downloadingKey == ep.downloadKey
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                            )
+                                          : const Icon(Icons.download_rounded,
+                                              color: badgeGreen),
+                                      onPressed: _downloadingKey == null
+                                          ? () => _startDownload(ep.downloadKey!)
+                                          : null,
+                                    )
+                                  else if (ep.downloadUrl != null &&
                                       ep.downloadUrl!.trim().isNotEmpty)
                                     IconButton(
                                       icon: const Icon(Icons.download_rounded,

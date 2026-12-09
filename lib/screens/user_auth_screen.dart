@@ -311,6 +311,46 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
     );
   }
 
+  /// "Premium: unlimited downloads" or "Free: 1 of 2 downloads left this month".
+  Widget _buildPlanChip() {
+    final user = _loggedInUser;
+    final premium = user?.isPremium == true || user?.downloads?.unlimited == true;
+    final text = premium
+        ? 'Premium: unlimited downloads'
+        : (user?.downloads?.summaryText ?? 'Free plan');
+    const gold = Color(0xFFFBBF24);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: (premium ? gold : Colors.white).withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: (premium ? gold : Colors.white).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            premium ? Icons.workspace_premium_rounded : Icons.download_rounded,
+            size: 14,
+            color: premium ? gold : Colors.white70,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(
+              color: premium ? gold : Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeaderAvatar(String name) {
     final url = _loggedInUser?.avatarUrl ?? '';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'A';
@@ -453,6 +493,8 @@ class _UserAuthScreenState extends State<UserAuthScreen> {
             ),
           ],
           const SizedBox(height: 10),
+          _buildPlanChip(),
+          const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(

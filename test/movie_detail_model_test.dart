@@ -102,4 +102,44 @@ void main() {
       expect(fileOnly.effectiveTrailerUrl, '${MovieDetail.r2BaseUrl}/t/a.mp4');
     });
   });
+
+  group('download gate fields', () {
+    test('reads the download buttons and episode keys (no raw links)', () {
+      final d = MovieDetail.fromJson({
+        'id': 9,
+        'download_gate': true,
+        'downloads': {'480p': null, '720p': null, '1080p': null, 'telegram': null},
+        'download_options': [
+          {'key': '720p', 'label': '720p HD', 'badge': 'HD'},
+          {'key': 'telegram', 'label': 'Telegram', 'badge': 'TG'},
+          {'key': '', 'label': 'broken'},
+        ],
+        'episodes': [
+          {'id': 5, 'number': 1, 'url': 'https://e/1', 'download_key': 'ep-5', 'telegram_key': 'ep-5-tg'},
+          {'id': 6, 'number': 2, 'url': 'https://e/2', 'download_key': ' ', 'telegram_key': null},
+        ],
+      });
+
+      expect(d.downloadGate, isTrue);
+      expect(d.downloadOptions.map((o) => o.key), ['720p', 'telegram']);
+      expect(d.downloadOptions.first.label, '720p HD');
+      expect(d.downloadOptions.last.isTelegram, isTrue);
+      expect(d.episodes[0].downloadKey, 'ep-5');
+      expect(d.episodes[0].telegramKey, 'ep-5-tg');
+      expect(d.episodes[1].downloadKey, isNull);
+      expect(d.episodes[1].telegramKey, isNull);
+      expect(d.downloads['720p'], isNull);
+    });
+
+    test('an old server (no download_options) still works', () {
+      final d = MovieDetail.fromJson({
+        'id': 1,
+        'downloads': {'720p': 'https://d/720'},
+      });
+
+      expect(d.downloadGate, isFalse);
+      expect(d.downloadOptions, isEmpty);
+      expect(d.downloads['720p'], 'https://d/720');
+    });
+  });
 }

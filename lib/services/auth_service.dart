@@ -4,17 +4,62 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../core/api_client.dart';
 
 /// The signed-in (normal) user shown on the profile screen.
+/// What the account may download: Free = a few titles (per month), Premium = unlimited.
+class DownloadQuota {
+  final bool isPremium;
+  final int? limit;
+  final int used;
+  final int? remaining;
+  final String period; // "month" or "lifetime"
+
+  const DownloadQuota({
+    this.isPremium = false,
+    this.limit,
+    this.used = 0,
+    this.remaining,
+    this.period = 'month',
+  });
+
+  bool get unlimited => isPremium;
+
+  factory DownloadQuota.fromMap(Map<String, dynamic> map) {
+    int? asInt(dynamic v) => v == null ? null : int.tryParse(v.toString());
+    return DownloadQuota(
+      isPremium: map['unlimited'] == true || map['plan'] == 'premium',
+      limit: asInt(map['limit']),
+      used: asInt(map['used']) ?? 0,
+      remaining: asInt(map['remaining']),
+      period: map['period']?.toString() ?? 'month',
+    );
+  }
+
+  /// "Premium: unlimited downloads" or "Free: 1 of 2 downloads left this month".
+  String get summaryText {
+    if (isPremium) return 'Premium: unlimited downloads';
+    final left = remaining ?? 0;
+    final total = limit ?? 0;
+    final when = period == 'month' ? ' this month' : '';
+    return 'Free: $left of $total downloads left$when';
+  }
+}
+
 class UserProfile {
   final String name;
   final String email;
   final String bio;
   final String avatarUrl;
+  final bool isPremium;
+  final String? premiumUntil;
+  final DownloadQuota? downloads;
 
   const UserProfile({
     required this.name,
     required this.email,
     this.bio = '',
     this.avatarUrl = '',
+    this.isPremium = false,
+    this.premiumUntil,
+    this.downloads,
   });
 
   factory UserProfile.fromMap(Map<String, dynamic> map) {
@@ -23,6 +68,11 @@ class UserProfile {
       email: (map['email'] ?? '').toString(),
       bio: (map['bio'] ?? '').toString(),
       avatarUrl: (map['avatar_url'] ?? '').toString(),
+      isPremium: map['is_premium'] == true,
+      premiumUntil: map['premium_until']?.toString(),
+      downloads: map['downloads'] is Map
+          ? DownloadQuota.fromMap(Map<String, dynamic>.from(map['downloads'] as Map))
+          : null,
     );
   }
 
@@ -31,6 +81,8 @@ class UserProfile {
         'email': email,
         'bio': bio,
         'avatar_url': avatarUrl,
+        'is_premium': isPremium,
+        'premium_until': premiumUntil,
       };
 }
 
