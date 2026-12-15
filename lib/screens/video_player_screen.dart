@@ -46,6 +46,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   late final String _targetUrl;
   bool _isLoading = true;
   String? _nativeError;
+  bool _codecProblem = false;
   String? _nativeErrorDetail;
   bool _isLandscape = false;
   bool _useNativePlayer = false;
@@ -367,6 +368,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       setState(() {
         _nativeError = null;
         _nativeErrorDetail = null;
+        _codecProblem = false;
         _isLoading = true;
       });
     }
@@ -387,6 +389,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       );
 
       await controller.initialize().timeout(const Duration(seconds: 45));
+      // Audio plays but there is no picture: the phone cannot decode this
+      // video track (H.265 / 10-bit / HDR). Treat it as a codec problem.
+      if (controller.value.size.isEmpty) {
+        throw StateError('MediaCodecVideoRenderer: video track not supported');
+      }
       if (!mounted) {
         await controller.dispose();
         return;
@@ -440,12 +447,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         final rawErr = e.toString().replaceAll('\n', ' ').trim();
         final shortErr =
             rawErr.length > 150 ? '${rawErr.substring(0, 150)}...' : rawErr;
+        final lower = rawErr.toLowerCase();
+        final codecProblem = lower.contains('mediacodec') ||
+            lower.contains('decoder') ||
+            lower.contains('exceeds_capabilities') ||
+            lower.contains('format_supported') ||
+            lower.contains('video track not supported');
         setState(() {
           _useNativePlayer = false;
           _isLoading = false;
-          _nativeError =
-              'Video එක play කරන්න බැරි වුණා.\nRetry ඔබන්න, නැත්නම් Web Player / External Player එකෙන් බලන්න.';
+          _nativeError = codecProblem
+              ? 'මේ video file එකේ format එක (H.265 / 10-bit) ඔයාගේ phone එකට play කරන්න බැහැ.\nExternal player (VLC / MX Player) එකෙන් බලන්න.'
+              : 'Video එක play කරන්න බැරි වුණා.\nRetry ඔබන්න, නැත්නම් Web Player / External Player එකෙන් බලන්න.';
           _nativeErrorDetail = shortErr;
+          _codecProblem = codecProblem;
         });
       } else if (_webController == null) {
         _initWebView(_targetUrl);
@@ -1413,6 +1428,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
+                          if (!_codecProblem)
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _accentOrange,
@@ -1429,6 +1445,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                           ),
+                          if (!_codecProblem)
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
@@ -1455,6 +1472,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             ),
                             label: const Text('External'),
                           ),
+                          if (_codecProblem)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white30),
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: _targetUrl),
+                                );
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Link copied - VLC / MX Player එකේ Network Stream එකට paste කරන්න',
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy_rounded, size: 16),
+                              label: const Text('Copy link'),
+                            ),
                         ],
                       ),
                     ],
