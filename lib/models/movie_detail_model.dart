@@ -8,6 +8,7 @@ class MovieDetail {
   final String? genre;
   final String? language;
   final bool watchWithSub;
+  final bool isAdFree;
   final String? streamUrl;
   final String? embedUrl;
   final String? trailerUrl;
@@ -34,6 +35,7 @@ class MovieDetail {
     this.genre,
     this.language,
     required this.watchWithSub,
+    this.isAdFree = false,
     this.streamUrl,
     this.embedUrl,
     this.trailerUrl,
@@ -75,6 +77,7 @@ class MovieDetail {
       genre: json['genre']?.toString(),
       language: json['language']?.toString(),
       watchWithSub: json['watch_with_sub'] == true,
+      isAdFree: json['is_ad_free'] == true || json['is_ad_free'] == 1,
       streamUrl: _cleanUrl(json['stream_url']),
       embedUrl: _playerUrl(_cleanUrl(json['embed_url'])),
       trailerUrl: _cleanUrl(json['trailer_url']),
@@ -103,6 +106,21 @@ class MovieDetail {
   static String? _playerUrl(String? url) =>
       url == null ? null : normalizePlayerUrl(url);
 
+  static bool isR2DirectVideo(String? url) {
+    if (url == null || url.trim().isEmpty) return false;
+    final uri = Uri.tryParse(url.trim().replaceAll(' ', '%20'));
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    final isR2Host =
+        host.endsWith('.r2.dev') || host.endsWith('.r2.cloudflarestorage.com');
+    final isVideoExt =
+        path.endsWith('.mp4') || path.endsWith('.m3u8') || path.endsWith('.webm');
+    return isR2Host && isVideoExt;
+  }
+
+  bool get effectiveAdFree => isAdFree || isR2DirectVideo(streamUrl);
+
   String get fullImageUrl =>
       image.startsWith('http') ? image : '$r2BaseUrl/$image';
 
@@ -118,7 +136,11 @@ class MovieDetail {
       .map((path) => path.startsWith('http') ? path : '$r2BaseUrl/$path')
       .toList();
 
-  String? get watchUrl => embedUrl ?? streamUrl;
+  /// R2 Ad-Free direct video takes priority over Streamtape embed.
+  String? get watchUrl {
+    if (isR2DirectVideo(streamUrl)) return streamUrl;
+    return embedUrl ?? streamUrl;
+  }
 
   String get displayYear {
     if (year != null && year!.isNotEmpty) return year!;
@@ -132,8 +154,6 @@ class MovieDetail {
     return '$r2BaseUrl/$subtitleUrl';
   }
 }
-
-
 
 /// Streamtape "/v/<id>" is the Streamtape website page (login screen), not the player.
 /// The player is "/e/<id>". The website does the same conversion, so series episodes

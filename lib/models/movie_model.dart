@@ -5,6 +5,7 @@ class Movie {
   final String? year;
   final String type;
   final bool watchWithSub;
+  final bool isAdFree;
   final bool isIncomplete;
   final int episodesCount;
   final bool isCompleted;
@@ -24,6 +25,7 @@ class Movie {
     this.year,
     required this.type,
     required this.watchWithSub,
+    this.isAdFree = false,
     this.isIncomplete = false,
     this.episodesCount = 0,
     this.isCompleted = false,
@@ -97,6 +99,7 @@ class Movie {
       year: json['year']?.toString(),
       type: json['type']?.toString() ?? 'movie',
       watchWithSub: parseBool(json['watch_with_sub']),
+      isAdFree: parseBool(json['is_ad_free'] ?? json['isAdFree']),
       isIncomplete: computedIncomplete,
       episodesCount: epCount,
       isCompleted: parseBool(json['is_completed'] ?? json['isCompleted']),
@@ -138,7 +141,6 @@ class Movie {
     return match?.group(1) ?? '2026';
   }
 
-  /// Web එකේ වගේ normalized keywords/tags list එක (#2026, #Tamil -> 2026, tamil)
   List<String> get keywordList {
     final raw = (tags ?? '').toLowerCase();
     final parts = raw
@@ -155,6 +157,9 @@ class Movie {
     }
     if (watchWithSub) {
       parts.addAll(['sinhala sub', 'sub']);
+    }
+    if (isAdFree) {
+      parts.addAll(['ads free', 'ad free']);
     }
     return parts.toSet().toList();
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/movie_model.dart';
 import '../services/auth_service.dart';
+import '../services/download_service.dart';
 import '../services/watch_history_service.dart';
 import '../services/movie_service.dart';
 import '../theme/aura_theme.dart';
@@ -29,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final MovieService _movieService = MovieService();
   final AuthService _authService = AuthService();
+  final DownloadService _downloadService = DownloadService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final PageController _heroController = PageController();
@@ -44,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Movie> _latestMovies = [];
   List<Movie> _heroMovies = [];
   List<Movie> _subMovies = [];
+  List<Movie> _adFreeMovies = [];
   List<Movie> _incompleteMovies = [];
   List<Movie> _filteredMovies = [];
 
@@ -219,6 +222,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 14),
                 _buildMoreOptionTile(
                   glass: glass,
+                  icon: Icons.workspace_premium_rounded,
+                  iconColor: const Color(0xFFFBBF24),
+                  title: 'Premium Plans',
+                  subtitle: 'Unlimited Downloads & VIP Membership',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showPremiumPlansSheet();
+                  },
+                ),
+                const SizedBox(height: 10),
+                _buildMoreOptionTile(
+                  glass: glass,
                   icon: Icons.movie_filter_rounded,
                   iconColor: glass.primaryAccent,
                   title: _selectedGenre != null
@@ -272,6 +287,231 @@ class _HomeScreenState extends State<HomeScreen> {
                           'Movie / Series / Anime request එක හෝ ප්‍රශ්නය type කරන්න...',
                     );
                   },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showPremiumPlansSheet() async {
+    final glass = Theme.of(context).extension<AuraGlassColors>()!;
+    const goldColor = Color(0xFFFBBF24);
+    const defaultPlansUrl = 'https://auracinema.duckdns.org/plans';
+
+    final loggedIn = await _authService.isUserLoggedIn();
+    PlanInfo? plan;
+    if (loggedIn) {
+      plan = await _downloadService.fetchPlan();
+    }
+    if (!mounted) return;
+
+    final isPremium = plan?.quota.unlimited == true;
+    final plansUrl = plan?.upgradeUrl ?? defaultPlansUrl;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: glass.modalSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: glass.glassBorder),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: glass.textSecondary.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: goldColor.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: goldColor.withValues(alpha: 0.45)),
+                      ),
+                      child: const Icon(
+                        Icons.workspace_premium_rounded,
+                        color: goldColor,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'AuraCinema Premium',
+                            style: TextStyle(
+                              color: glass.textPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isPremium
+                                ? 'ඔබේ Premium සාමාජිකත්වය සක්‍රීයයි'
+                                : 'Unlimited Downloads & VIP Access',
+                            style: TextStyle(
+                              color: isPremium ? badgeGreen : goldColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: isPremium
+                        ? badgeGreen.withValues(alpha: 0.14)
+                        : glass.glassFill,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isPremium
+                          ? badgeGreen.withValues(alpha: 0.45)
+                          : glass.glassBorder,
+                    ),
+                  ),
+                  child: Text(
+                    !loggedIn
+                        ? 'ඔබේ Plan එක බලන්න Sign In වෙන්න. Free accounts වලට මාසික සීමිත downloads ලැබේ — Premium සමඟ Unlimited Downloads!'
+                        : (plan?.quota.summaryText ??
+                            'Free Plan · Upgrade කරලා Unlimited Downloads ලබාගන්න.'),
+                    style: TextStyle(
+                      color: glass.textPrimary,
+                      fontSize: 12.5,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: glass.glassFill,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: goldColor.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'PREMIUM BENEFITS',
+                        style: TextStyle(
+                          color: goldColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '• Unlimited Movie & Series Downloads\n'
+                        '• 100% Ads Free High-Speed Streaming\n'
+                        '• Priority Movie & Subtitle Requests',
+                        style: TextStyle(
+                          color: glass.textPrimary.withValues(alpha: 0.92),
+                          fontSize: 12.5,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    if (!loggedIn) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: glass.textPrimary,
+                            side: BorderSide(color: glass.glassBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const UserAuthScreen(),
+                              ),
+                            );
+                            if (mounted) await _refreshUserAuthState();
+                          },
+                          child: const Text(
+                            'Sign In',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: goldColor,
+                          foregroundColor: Colors.black,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          final uri = Uri.parse(plansUrl);
+                          await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.workspace_premium_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          isPremium ? 'View My Plan' : 'Go Premium',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -674,6 +914,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _movieService.getHomeData(),
         _movieService.getMovies().catchError((_) => null),
         _movieService.getIncompleteMovies().catchError((_) => <dynamic>[]),
+        _movieService.getAdFreeMovies().catchError((_) => <dynamic>[]),
       ]);
 
       final data = results[0];
@@ -682,14 +923,19 @@ class _HomeScreenState extends State<HomeScreen> {
       final latest = _parseMovieList(map['latestMovies'] ?? map['movies']);
       final allFromEndpoint = _extractMoviesFromResponse(results[1]) ?? [];
       final incompleteFromLaravel = _parseMovieList(results[2]);
+      final adFreeFromLaravel = _parseMovieList(results[3]);
       final incompleteFromHome = _parseMovieList(
         map['withTrailers'] ?? map['incompleteMovies'] ?? map['incomplete'],
+      );
+      final adFreeFromHome = _parseMovieList(
+        map['adFreeMovies'] ?? map['adFree'],
       );
 
       final mergedMap = <int, Movie>{
         for (final m in allFromEndpoint) m.id: m,
         for (final m in latest) m.id: m,
         for (final m in incompleteFromLaravel) m.id: m,
+        for (final m in adFreeFromLaravel) m.id: m,
       };
       final combinedAll = _sortByAddedOrder(mergedMap.values.toList());
 
@@ -701,6 +947,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final subList = subRaw.isNotEmpty
           ? subListFrom(subRaw)
           : combinedAll.where((m) => m.watchWithSub).toList();
+      final adFreeList = adFreeFromLaravel.isNotEmpty
+          ? adFreeFromLaravel
+          : (adFreeFromHome.isNotEmpty
+              ? adFreeFromHome
+              : combinedAll.where((m) => m.isAdFree).toList());
 
       final incompleteList = incompleteFromLaravel.isNotEmpty
           ? incompleteFromLaravel
@@ -716,6 +967,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _heroMovies = heroes;
         _subMovies =
             subList.isNotEmpty ? subList : combinedAll.reversed.toList();
+        _adFreeMovies = adFreeList;
         _incompleteMovies = incompleteList;
         _filteredMovies = _filterStrict(combinedAll);
         _currentPage = 1;
@@ -1451,8 +1703,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHorizontalSection(
-      String title, List<Movie> items, AuraGlassColors glass) {
+    String title,
+    List<Movie> items,
+    AuraGlassColors glass, {
+    Color? accentColor,
+    IconData? leadingIcon,
+  }) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final barColor = accentColor ?? glass.primaryAccent;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1465,11 +1723,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: 3.5,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: glass.primaryAccent,
+                  color: barColor,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
               const SizedBox(width: 8),
+              if (leadingIcon != null) ...[
+                Icon(leadingIcon, color: barColor, size: 19),
+                const SizedBox(width: 4),
+              ],
               Text(
                 title,
                 style: TextStyle(
@@ -1832,7 +2094,20 @@ return AuraGradientScaffold(
                             ),
                             const SizedBox(width: 4),
                             const AuraThemeToggleButton(),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 2),
+                            IconButton(
+                              tooltip: 'Premium',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                  minWidth: 34, minHeight: 34),
+                              icon: const Icon(
+                                Icons.workspace_premium_rounded,
+                                color: Color(0xFFFBBF24),
+                                size: 22,
+                              ),
+                              onPressed: _showPremiumPlansSheet,
+                            ),
+                            const SizedBox(width: 2),
                             IconButton(
                               tooltip: 'දැනුම්දීම',
                               padding: EdgeInsets.zero,
@@ -1976,6 +2251,15 @@ return AuraGradientScaffold(
                     SliverToBoxAdapter(
                       child: _buildHorizontalSection(
                           'New on AuraCinema', _latestMovies, glass),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _buildHorizontalSection(
+                        'Ads Free',
+                        _adFreeMovies,
+                        glass,
+                        accentColor: badgeGreen,
+                        leadingIcon: Icons.bolt_rounded,
+                      ),
                     ),
                     SliverToBoxAdapter(
                       child: _buildHorizontalSection(
@@ -2475,10 +2759,13 @@ class _MovieCardState extends State<_MovieCard> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            widget.movie.isCompleted && widget.movie.type != 'movie'
-                                ? 'COMPLETED'
-                                : 'NEW',
-                            style: TextStyle(
+                            widget.movie.isAdFree
+                                ? 'AD-FREE'
+                                : (widget.movie.isCompleted &&
+                                        widget.movie.type != 'movie'
+                                    ? 'COMPLETED'
+                                    : 'NEW'),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 8.5,
                               fontWeight: FontWeight.w800,

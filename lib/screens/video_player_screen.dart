@@ -45,6 +45,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   late final String _targetUrl;
   bool _isLoading = true;
+  String? _nativeError;
   bool _isLandscape = false;
   bool _useNativePlayer = false;
   bool _showControls = true;
@@ -100,7 +101,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   ];
 
   String _resolvedUrl(String raw) {
-    final trimmed = raw.trim();
+    final trimmed = raw.trim().replaceAll(' ', '%20');
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
@@ -355,6 +356,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }) async {
     if (_isTryingNativeInit) return;
     _isTryingNativeInit = true;
+    if (mounted) {
+      setState(() {
+        _nativeError = null;
+        _isLoading = true;
+      });
+    }
 
     try {
       final controller = VideoPlayerController.networkUrl(
@@ -362,7 +369,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         httpHeaders: headers ?? const {},
       );
 
-      await controller.initialize().timeout(const Duration(seconds: 8));
+      await controller.initialize().timeout(const Duration(seconds: 25));
       if (!mounted) {
         await controller.dispose();
         return;
@@ -386,6 +393,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _useNativePlayer = true;
         _isLoading = false;
         _showControls = true;
+        _nativeError = null;
       });
 
       await controller.play();
@@ -402,7 +410,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {
       _isTryingNativeInit = false;
       if (!mounted) return;
-      if (_webController == null) {
+      if (_isDirectVideoFile(streamUrl) && _webController == null) {
+        setState(() {
+          _useNativePlayer = false;
+          _isLoading = false;
+          _nativeError =
+              'Video එක load කරන්න බැරි වුණා.\nInternet speed check කරලා Retry ඔබන්න, නැත්නම් External Player එකෙන් බලන්න.';
+        });
+      } else if (_webController == null) {
         _initWebView(_targetUrl);
       } else {
         setState(() {
@@ -1239,7 +1254,64 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             if (_useNativePlayer && _nativeController != null)
               _buildNativePlayerBody()
             else if (_webController != null)
-              _buildWebBody(),
+              _buildWebBody()
+            else if (_nativeError != null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: _accentOrange,
+                        size: 46,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _nativeError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13.5,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _accentOrange,
+                              foregroundColor: Colors.black,
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: () => _initNativePlayer(_targetUrl),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text(
+                              'Retry',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white30),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: _openExternally,
+                            icon: const Icon(Icons.open_in_new_rounded,
+                                size: 17),
+                            label: const Text('External'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Positioned.fill(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),

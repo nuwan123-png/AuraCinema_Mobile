@@ -345,6 +345,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final glass = Theme.of(context).extension<AuraGlassColors>()!;
     final bgBase = glass.backgroundGradient.first;
     final detail = _detail;
+    final isAdFree = widget.movie.isAdFree || (detail?.effectiveAdFree ?? false);
     // New server: buttons come from download_options and the link is requested from the download gate.
     // Old server (or old cache): the links were in `downloads` and are opened directly.
     final gateOptions = detail?.downloadOptions ?? const <DownloadOption>[];
@@ -467,6 +468,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                               glass.textPrimary,
                               borderColor: glass.glassBorder,
                             ),
+                            if (isAdFree)
+                              _buildTag('ADS FREE', badgeGreen, Colors.white),
                             if (widget.movie.watchWithSub)
                               _buildTag(
                                   'SINHALA SUB', badgeGreen, Colors.white),
@@ -491,7 +494,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                 Expanded(
                                   child: ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: glass.primaryAccent,
+                                      backgroundColor: isAdFree
+                                          ? badgeGreen
+                                          : glass.primaryAccent,
                                       foregroundColor: Colors.white,
                                       elevation: 0,
                                       padding: const EdgeInsets.symmetric(
@@ -513,7 +518,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                     label: Text(
                                       widget.initialPositionSeconds > 0
                                           ? 'Resume'
-                                          : 'Watch Now',
+                                          : (isAdFree
+                                              ? 'Watch Now (Ad-Free)'
+                                              : 'Watch Now'),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w800,
                                           fontSize: 15),
@@ -594,7 +601,37 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                             _error == null &&
                             detail?.watchUrl != null) ...[
                           const SizedBox(height: 10),
-                          const AdblockTutorialStrip(),
+                          if (isAdFree)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: badgeGreen.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                    color: badgeGreen.withValues(alpha: 0.45)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.bolt_rounded,
+                                      color: badgeGreen, size: 18),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '100% Ads Free · කිසිදු Ad බාධාවකින් තොරව නරඹන්න.',
+                                      style: TextStyle(
+                                        color: glass.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            const AdblockTutorialStrip(),
                         ],
                       ],
                     ),
