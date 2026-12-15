@@ -15,8 +15,6 @@ class MovieDetail {
   final String? trailerEmbedUrl;
   final String? subtitleUrl;
   final Map<String, String?> downloads;
-  /// Download buttons the server offers. The real links are never sent: the app asks the
-  /// download gate (sign-in + Free/Premium limits) for the link when a button is tapped.
   final List<DownloadOption> downloadOptions;
   final bool downloadGate;
   final List<String> gallery;
@@ -108,14 +106,22 @@ class MovieDetail {
 
   static bool isR2DirectVideo(String? url) {
     if (url == null || url.trim().isEmpty) return false;
-    final uri = Uri.tryParse(url.trim().replaceAll(' ', '%20'));
+    final sanitized = url
+        .trim()
+        .replaceAll(' ', '%20')
+        .replaceAll('[', '%5B')
+        .replaceAll(']', '%5D');
+    final uri = Uri.tryParse(sanitized);
     if (uri == null) return false;
     final host = uri.host.toLowerCase();
     final path = uri.path.toLowerCase();
     final isR2Host =
         host.endsWith('.r2.dev') || host.endsWith('.r2.cloudflarestorage.com');
-    final isVideoExt =
-        path.endsWith('.mp4') || path.endsWith('.m3u8') || path.endsWith('.webm');
+    final isVideoExt = path.endsWith('.mp4') ||
+        path.endsWith('.m3u8') ||
+        path.endsWith('.webm') ||
+        path.endsWith('.mkv') ||
+        path.endsWith('.mov');
     return isR2Host && isVideoExt;
   }
 
@@ -155,9 +161,6 @@ class MovieDetail {
   }
 }
 
-/// Streamtape "/v/<id>" is the Streamtape website page (login screen), not the player.
-/// The player is "/e/<id>". The website does the same conversion, so series episodes
-/// pasted as "/v/" links play on the site but showed the Streamtape page in the app.
 String normalizePlayerUrl(String url) {
   final trimmed = url.trim();
   final match = RegExp(
@@ -168,7 +171,6 @@ String normalizePlayerUrl(String url) {
   return match == null ? trimmed : 'https://streamtape.com/e/${match.group(1)}';
 }
 
-/// One download button (for example "720p HD"). [key] is what the download gate understands.
 class DownloadOption {
   final String key;
   final String label;
@@ -194,7 +196,6 @@ class EpisodeItem {
   final String? subtitleUrl;
   final String? downloadUrl;
   final String? telegramUrl;
-  /// Download-gate keys (set by the new server; the raw links above are then empty).
   final String? downloadKey;
   final String? telegramKey;
 

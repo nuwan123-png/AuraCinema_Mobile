@@ -239,3 +239,217 @@ class _InfoIconPainter extends CustomPainter {
   bool shouldRepaint(covariant _InfoIconPainter oldDelegate) =>
       oldDelegate.color != color;
 }
+/// Gold Premium Crown Icon (Shorebird patch-safe - never affected by font tree-shaking)
+class AuraCrownIcon extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const AuraCrownIcon({
+    super.key,
+    this.color = const Color(0xFFFBBF24),
+    this.size = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _CrownIconPainter(color),
+    );
+  }
+}
+
+class _CrownIconPainter extends CustomPainter {
+  final Color color;
+  _CrownIconPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final crown = Path()
+      ..moveTo(w * 0.12, h * 0.74)
+      ..lineTo(w * 0.16, h * 0.34)
+      ..lineTo(w * 0.36, h * 0.54)
+      ..lineTo(w * 0.50, h * 0.24)
+      ..lineTo(w * 0.64, h * 0.54)
+      ..lineTo(w * 0.84, h * 0.34)
+      ..lineTo(w * 0.88, h * 0.74)
+      ..close();
+    canvas.drawPath(crown, fill);
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.14, h * 0.78, w * 0.72, h * 0.10),
+        Radius.circular(h * 0.05),
+      ),
+      fill,
+    );
+
+    canvas.drawCircle(Offset(w * 0.16, h * 0.29), w * 0.055, fill);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.19), w * 0.06, fill);
+    canvas.drawCircle(Offset(w * 0.84, h * 0.29), w * 0.055, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CrownIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Lightning Bolt Icon for Ads Free badge/banner (Shorebird patch-safe)
+class AuraBoltIcon extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const AuraBoltIcon({
+    super.key,
+    this.color = const Color(0xFF10B981),
+    this.size = 18,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _BoltIconPainter(color),
+    );
+  }
+}
+
+class _BoltIconPainter extends CustomPainter {
+  final Color color;
+  _BoltIconPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final bolt = Path()
+      ..moveTo(w * 0.58, h * 0.08)
+      ..lineTo(w * 0.20, h * 0.56)
+      ..lineTo(w * 0.48, h * 0.56)
+      ..lineTo(w * 0.40, h * 0.92)
+      ..lineTo(w * 0.80, h * 0.44)
+      ..lineTo(w * 0.52, h * 0.44)
+      ..close();
+    canvas.drawPath(bolt, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BoltIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Circular Refresh Icon (Shorebird patch-safe)
+class AuraRefreshIcon extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const AuraRefreshIcon({
+    super.key,
+    this.color = Colors.black,
+    this.size = 18,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _RefreshIconPainter(color),
+    );
+  }
+}
+
+class _RefreshIconPainter extends CustomPainter {
+  final Color color;
+  _RefreshIconPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.13
+      ..strokeCap = StrokeCap.round;
+
+    final rect = Rect.fromLTWH(w * 0.16, h * 0.16, w * 0.68, h * 0.68);
+    canvas.drawArc(rect, -math.pi * 0.2, math.pi * 1.55, false, stroke);
+
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final arrow = Path()
+      ..moveTo(w * 0.88, h * 0.14)
+      ..lineTo(w * 0.88, h * 0.44)
+      ..lineTo(w * 0.58, h * 0.34)
+      ..close();
+    canvas.drawPath(arrow, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RefreshIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Circular Alert / Error Icon (Shorebird patch-safe)
+class AuraAlertIcon extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const AuraAlertIcon({
+    super.key,
+    this.color = const Color(0xFFFF9F1C),
+    this.size = 44,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _AlertIconPainter(color),
+    );
+  }
+}
+
+class _AlertIconPainter extends CustomPainter {
+  final Color color;
+  _AlertIconPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.08
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    canvas.drawCircle(Offset(w / 2, h / 2), w * 0.42, stroke);
+    canvas.drawLine(
+      Offset(w / 2, h * 0.28),
+      Offset(w / 2, h * 0.55),
+      stroke,
+    );
+    canvas.drawCircle(Offset(w / 2, h * 0.69), w * 0.055, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AlertIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

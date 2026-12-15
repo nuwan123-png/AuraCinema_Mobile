@@ -46,6 +46,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   late final String _targetUrl;
   bool _isLoading = true;
   String? _nativeError;
+  String? _nativeErrorDetail;
   bool _isLandscape = false;
   bool _useNativePlayer = false;
   bool _showControls = true;
@@ -101,7 +102,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   ];
 
   String _resolvedUrl(String raw) {
-    final trimmed = raw.trim().replaceAll(' ', '%20');
+    final trimmed = raw
+        .trim()
+        .replaceAll(' ', '%20')
+        .replaceAll('[', '%5B')
+        .replaceAll(']', '%5D');
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
@@ -144,7 +149,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _recordInitialWatch();
 
     if (_isDirectVideoFile(_targetUrl)) {
-      _initNativePlayer(_targetUrl);
+      _initNativePlayer(_targetUrl, fromInit: true);
     } else if (_isStreamtape(_targetUrl)) {
       _initStreamtape(_normalizeStreamtapeEmbedUrl(_targetUrl));
     } else {
@@ -353,28 +358,41 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     Map<String, String>? headers,
     String? inlineSubText,
     String? streamtapeSubUrl,
+    bool fromInit = false,
   }) async {
     if (_isTryingNativeInit) return;
     _isTryingNativeInit = true;
-    if (mounted) {
+
+    if (!fromInit && mounted) {
       setState(() {
         _nativeError = null;
+        _nativeErrorDetail = null;
         _isLoading = true;
       });
     }
 
+    VideoPlayerController? controller;
     try {
-      final controller = VideoPlayerController.networkUrl(
-        Uri.parse(streamUrl),
-        httpHeaders: headers ?? const {},
+      final resolved = _resolvedUrl(streamUrl);
+      final parsedUri = Uri.parse(resolved);
+      final reqHeaders = <String, String>{
+        'Accept': '*/*',
+        if (headers != null) ...headers,
+      };
+
+      controller = VideoPlayerController.networkUrl(
+        parsedUri,
+        httpHeaders: reqHeaders,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: false),
       );
 
-      await controller.initialize().timeout(const Duration(seconds: 25));
+      await controller.initialize().timeout(const Duration(seconds: 45));
       if (!mounted) {
         await controller.dispose();
         return;
       }
 
+      final previous = _nativeController;
       _extractTimer?.cancel();
       _webController?.loadRequest(Uri.parse('about:blank'));
 
@@ -394,7 +412,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _isLoading = false;
         _showControls = true;
         _nativeError = null;
+        _nativeErrorDetail = null;
       });
+
+      if (previous != null && previous != controller) {
+        unawaited(previous.dispose());
+      }
 
       await controller.play();
       _startHideControlsTimer();
@@ -407,15 +430,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           headers: headers,
         ),
       );
-    } catch (_) {
+    } catch (e) {
       _isTryingNativeInit = false;
+      if (controller != null) {
+        unawaited(controller.dispose());
+      }
       if (!mounted) return;
       if (_isDirectVideoFile(streamUrl) && _webController == null) {
+        final rawErr = e.toString().replaceAll('\n', ' ').trim();
+        final shortErr =
+            rawErr.length > 150 ? '${rawErr.substring(0, 150)}...' : rawErr;
         setState(() {
           _useNativePlayer = false;
           _isLoading = false;
           _nativeError =
-              'Video එක load කරන්න බැරි වුණා.\nInternet speed check කරලා Retry ඔබන්න, නැත්නම් External Player එකෙන් බලන්න.';
+              'Video එක play කරන්න බැරි වුණා.\nRetry ඔබන්න, නැත්නම් Web Player / External Player එකෙන් බලන්න.';
+          _nativeErrorDetail = shortErr;
         });
       } else if (_webController == null) {
         _initWebView(_targetUrl);
@@ -426,6 +456,83 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         });
       }
     }
+  }
+
+  void _openHtml5FallbackPlayer() {
+    final safeVideo = jsonEncode(_targetUrl);
+    final rawSub = (widget.subtitleUrl != null &&
+            widget.subtitleUrl!.trim().isNotEmpty)
+        ? _resolvedUrl(widget.subtitleUrl!)
+        : '';
+    final safeSub = jsonEncode(rawSub);
+
+    final html = '''
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  video { width: 100%; height: 100%; background: #000; object-fit: contain; }
+  video::cue { background: rgba(0,0,0,0.82); color: #fff; font-size: 16px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<video id="v" controls playsinline autoplay crossorigin="anonymous"></video>
+<script>
+(async function() {
+  var videoUrl = $safeVideo;
+  var subUrl = $safeSub;
+  var v = document.getElementById('v');
+  v.src = videoUrl;
+  if (subUrl) {
+    try {
+      var res = await fetch(subUrl, { mode: 'cors' });
+      if (res.ok) {
+        var text = (await res.text()).replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n').trim();
+        if (text && !/^WEBVTT/i.test(text)) {
+          text = 'WEBVTT\n\n' + text.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '\$1.\$2') + '\n';
+        }
+        var blob = new Blob([text], { type: 'text/vtt; charset=utf-8' });
+        var track = document.createElement('track');
+        track.kind = 'captions';
+        track.label = 'Sinhala';
+        track.srclang = 'si';
+        track.src = URL.createObjectURL(blob);
+        track.default = true;
+        v.appendChild(track);
+        v.addEventListener('loadedmetadata', function() {
+          for (var i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = 'showing';
+        });
+      }
+    } catch (_) {}
+  }
+  v.play().catch(function(){});
+})();
+</script>
+</body>
+</html>
+''';
+
+    final ctrl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (mounted) setState(() => _isLoading = false);
+          },
+        ),
+      )
+      ..loadHtmlString(html, baseUrl: 'https://auracinema.duckdns.org/');
+
+    setState(() {
+      _webController = ctrl;
+      _useNativePlayer = false;
+      _nativeError = null;
+      _nativeErrorDetail = null;
+      _isLoading = true;
+    });
   }
 
   void _initStreamtape(String embedUrl) {
@@ -1262,8 +1369,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
+                      const AuraAlertIcon(
                         color: _accentOrange,
                         size: 46,
                       ),
@@ -1277,9 +1383,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           height: 1.45,
                         ),
                       ),
+                      if (_nativeErrorDetail != null &&
+                          _nativeErrorDetail!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white10,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            _nativeErrorDetail!,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 10,
+                        runSpacing: 10,
                         children: [
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
@@ -1288,13 +1420,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               shape: const StadiumBorder(),
                             ),
                             onPressed: () => _initNativePlayer(_targetUrl),
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            icon: const AuraRefreshIcon(
+                              color: Colors.black,
+                              size: 16,
+                            ),
                             label: const Text(
                               'Retry',
                               style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white30),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: _openHtml5FallbackPlayer,
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Web Player'),
+                          ),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
@@ -1302,8 +1449,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               shape: const StadiumBorder(),
                             ),
                             onPressed: _openExternally,
-                            icon: const Icon(Icons.open_in_new_rounded,
-                                size: 17),
+                            icon: const Icon(
+                              Icons.open_in_browser_rounded,
+                              size: 17,
+                            ),
                             label: const Text('External'),
                           ),
                         ],

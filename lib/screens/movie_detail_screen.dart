@@ -9,6 +9,7 @@ import '../services/download_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/adblock_tutorial_sheet.dart';
+import '../widgets/aura_vector_assets.dart' show AuraBoltIcon, AuraCrownIcon;
 import '../widgets/auto_scroll_gallery.dart';
 import '../widgets/glass_widgets.dart';
 import 'user_auth_screen.dart';
@@ -188,11 +189,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       ),
       child: Row(
         children: [
-          Icon(
-            premium ? Icons.workspace_premium_rounded : Icons.download_rounded,
-            size: 18,
-            color: premium ? const Color(0xFFFBBF24) : glass.textPrimary,
-          ),
+          premium
+              ? const AuraCrownIcon(color: Color(0xFFFBBF24), size: 18)
+              : Icon(
+                  Icons.download_rounded,
+                  size: 18,
+                  color: glass.textPrimary,
+                ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -494,9 +497,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                 Expanded(
                                   child: ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: isAdFree
-                                          ? badgeGreen
-                                          : glass.primaryAccent,
+                                      backgroundColor: glass.primaryAccent,
                                       foregroundColor: Colors.white,
                                       elevation: 0,
                                       padding: const EdgeInsets.symmetric(
@@ -518,9 +519,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                                     label: Text(
                                       widget.initialPositionSeconds > 0
                                           ? 'Resume'
-                                          : (isAdFree
-                                              ? 'Watch Now (Ad-Free)'
-                                              : 'Watch Now'),
+                                          : 'Watch Now',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w800,
                                           fontSize: 15),
@@ -614,8 +613,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.bolt_rounded,
-                                      color: badgeGreen, size: 18),
+                                  const AuraBoltIcon(
+                                    color: badgeGreen,
+                                    size: 18,
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(

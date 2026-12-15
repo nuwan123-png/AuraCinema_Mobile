@@ -10,6 +10,7 @@ import '../services/watch_history_service.dart';
 import '../services/movie_service.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/aura_blue_logo.dart';
+import '../widgets/aura_vector_assets.dart' show AuraBoltIcon, AuraCrownIcon;
 import '../widgets/aura_bottom_nav.dart';
 import '../widgets/cached_poster.dart';
 import '../widgets/continue_watching_section.dart';
@@ -39,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
   static const String _tutorialVideoUrl =
       'https://pub-63df71478cdb4786a59eae41e51254b1.r2.dev/gallery/tutorial.mp4';
   static const int _pageSize = 9;
-  static bool _hasShownNotice = false;
 
   Timer? _heroTimer;
   List<Movie> _allMovies = [];
@@ -109,13 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _refreshUserAuthState();
     _loadHomeData();
     _startHeroAutoSlide();
-
-    if (!_hasShownNotice) {
-      _hasShownNotice = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showAuraNoticePopup();
-      });
-    }
   }
 
   Future<void> _refreshUserAuthState() async {
@@ -222,7 +215,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 14),
                 _buildMoreOptionTile(
                   glass: glass,
-                  icon: Icons.workspace_premium_rounded,
+                  icon: Icons.play_circle_fill_rounded,
+                  iconWidget: const AuraCrownIcon(
+                    color: Color(0xFFFBBF24),
+                    size: 22,
+                  ),
                   iconColor: const Color(0xFFFBBF24),
                   title: 'Premium Plans',
                   subtitle: 'Unlimited Downloads & VIP Membership',
@@ -344,14 +341,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     Container(
                       width: 42,
                       height: 42,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: goldColor.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                             color: goldColor.withValues(alpha: 0.45)),
                       ),
-                      child: const Icon(
-                        Icons.workspace_premium_rounded,
+                      child: const AuraCrownIcon(
                         color: goldColor,
                         size: 24,
                       ),
@@ -498,8 +495,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             mode: LaunchMode.externalApplication,
                           );
                         },
-                        icon: const Icon(
-                          Icons.workspace_premium_rounded,
+                        icon: const AuraCrownIcon(
+                          color: Colors.black,
                           size: 18,
                         ),
                         label: Text(
@@ -524,6 +521,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMoreOptionTile({
     required AuraGlassColors glass,
     required IconData icon,
+    Widget? iconWidget,
     required Color iconColor,
     required String title,
     required String subtitle,
@@ -548,7 +546,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: iconColor.withOpacity(0.16),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: iconColor, size: 20),
+              alignment: Alignment.center,
+              child: iconWidget ?? Icon(icon, color: iconColor, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1707,7 +1706,7 @@ class _HomeScreenState extends State<HomeScreen> {
     List<Movie> items,
     AuraGlassColors glass, {
     Color? accentColor,
-    IconData? leadingIcon,
+    Widget? leadingWidget,
   }) {
     if (items.isEmpty) return const SizedBox.shrink();
     final barColor = accentColor ?? glass.primaryAccent;
@@ -1728,9 +1727,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              if (leadingIcon != null) ...[
-                Icon(leadingIcon, color: barColor, size: 19),
-                const SizedBox(width: 4),
+              if (leadingWidget != null) ...[
+                leadingWidget,
+                const SizedBox(width: 5),
               ],
               Text(
                 title,
@@ -2094,20 +2093,7 @@ return AuraGradientScaffold(
                             ),
                             const SizedBox(width: 4),
                             const AuraThemeToggleButton(),
-                            const SizedBox(width: 2),
-                            IconButton(
-                              tooltip: 'Premium',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                  minWidth: 34, minHeight: 34),
-                              icon: const Icon(
-                                Icons.workspace_premium_rounded,
-                                color: Color(0xFFFBBF24),
-                                size: 22,
-                              ),
-                              onPressed: _showPremiumPlansSheet,
-                            ),
-                            const SizedBox(width: 2),
+                            const SizedBox(width: 4),
                             IconButton(
                               tooltip: 'දැනුම්දීම',
                               padding: EdgeInsets.zero,
@@ -2258,7 +2244,10 @@ return AuraGradientScaffold(
                         _adFreeMovies,
                         glass,
                         accentColor: badgeGreen,
-                        leadingIcon: Icons.bolt_rounded,
+                        leadingWidget: const AuraBoltIcon(
+                          color: badgeGreen,
+                          size: 18,
+                        ),
                       ),
                     ),
                     SliverToBoxAdapter(
