@@ -474,12 +474,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _openHtml5FallbackPlayer() {
-    final safeVideo = jsonEncode(_targetUrl);
+    // '<' is escaped so a link can never close the <script> tag (XSS).
+    final safeVideo = jsonEncode(_targetUrl).replaceAll('<', r'\u003C');
     final rawSub = (widget.subtitleUrl != null &&
             widget.subtitleUrl!.trim().isNotEmpty)
         ? _resolvedUrl(widget.subtitleUrl!)
         : '';
-    final safeSub = jsonEncode(rawSub);
+    final safeSub = jsonEncode(rawSub).replaceAll('<', r'\u003C');
 
     final html = '''
 <!DOCTYPE html>
